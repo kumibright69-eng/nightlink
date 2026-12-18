@@ -62,7 +62,7 @@ export function AuthForm({ mode }: { mode: "signup" | "login" | "recover" }) {
 
 export function AuthCallback() {
   const started = useRef(false);
-  const [flow, setFlow] = useState<"checking" | "recovery" | "invite" | "error" | null>(null);
+  const [flow, setFlow] = useState<"checking" | "recovery" | "invite" | "error" | "saved" | null>(null);
   const [invite, setInvite] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -87,14 +87,26 @@ export function AuthCallback() {
     setError("");
     try {
       if (flow === "invite") await acceptInvite(invite, password);
-      else await updateUser({ password });
+      else {
+        const user = await updateUser({ password });
+        if (!user.email) {
+          setFlow("saved");
+          return;
+        }
+        try {
+          await login(user.email, password);
+        } catch {
+          setFlow("saved");
+          return;
+        }
+      }
       window.location.replace("/account");
     } catch {
       setError("Could not save the password. Check the link or request a new one.");
     } finally { setBusy(false); }
   }
   return <section className="callback" aria-label="Account verification">
-    {flow === "checking" ? <p role="status">Checking your account link…</p> : flow === "error" ? <p role="alert">This account link could not be verified. <Link href="/login">Go to log in</Link></p> : <form onSubmit={save} className="stack">
+    {flow === "checking" ? <p role="status">Checking your account link…</p> : flow === "error" ? <p role="alert">This account link could not be verified. <Link href="/recover">Request a new reset link</Link> or <Link href="/login">go to log in</Link>.</p> : flow === "saved" ? <p role="status">Your password was saved, but automatic sign-in didn’t complete. <a href="/login">Log in with your new password</a>.</p> : <form onSubmit={save} className="stack">
       <strong>{flow === "invite" ? "Accept your NightLink invitation" : "Choose a new password"}</strong>
       <label>New password<input name="password" className="input" type="password" minLength={8} maxLength={128} autoComplete="new-password" required /></label>
       <button className="btn btn-primary" disabled={busy}>{busy ? "Saving…" : "Save password"}</button>

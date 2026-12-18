@@ -1,6 +1,7 @@
 import { getDatabase } from "@netlify/database";
 import { getUser } from "@netlify/identity";
 import { unstable_noStore as noStore } from "next/cache";
+import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { isProductionDeploy } from "./nightlink-runtime";
 
@@ -15,8 +16,28 @@ export function db() {
 export async function actor() {
   noStore();
   const user = await getUser();
-  if (!user?.email || !user.confirmedAt) return null;
-  return { identityId: user.id, email: user.email.trim().toLowerCase(), admin: user.roles?.includes("admin") === true };
+  if (user?.id && user.email && user.confirmedAt) {
+    return { identityId: user.id, email: user.email.trim().toLowerCase(), admin: user.roles?.includes("admin") === true };
+  }
+
+  const token = cookies().get("nf_jwt")?.value;
+  if (!token) return null;
+  try {
+    const identity = new URL("/.netlify/identity/user", process.env.URL || "https://nightlink.network");
+    const response = await fetch(identity, {
+      headers: { Authorization: `Bearer ${token}` },
+      cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!response.ok) return null;
+    const account = await response.json();
+    if (typeof account?.id !== "string" || !account.id || typeof account.email !== "string" || !account.email.trim() || typeof account.confirmed_at !== "string" || !account.confirmed_at) return null;
+    const roles = account.app_metadata?.roles;
+    return { identityId: account.id, email: account.email.trim().toLowerCase(), admin: Array.isArray(roles) && roles.includes("admin") };
+  } catch {
+    return null;
+  }
 }
 
 export async function requireActor() {
