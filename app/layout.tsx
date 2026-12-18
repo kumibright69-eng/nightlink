@@ -1,5 +1,6 @@
 import "./globals.css";
 import { SiteHeader } from "@/components/site-header";
+import { AuthCallback } from "@/components/nightlink-auth";
 
 export const metadata = {
   title: "NightLink",
@@ -11,6 +12,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body>
         <SiteHeader />
+        <AuthCallback />
         {children}
       </body>
     </html>
